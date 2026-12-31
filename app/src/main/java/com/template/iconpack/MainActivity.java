@@ -44,7 +44,13 @@ import com.template.iconpack.ui.fragments.SettingsFragment;
 import com.template.iconpack.ui.fragments.WallpapersFragment;
 import com.template.iconpack.utils.IconPackLoader;
 import com.template.iconpack.utils.PreferencesHelper;
+import com.template.iconpack.update.InstallCoordinator;
+import com.template.iconpack.update.UpdateException;
+import com.template.iconpack.update.UpdateManager;
+import com.template.iconpack.update.UpdateManifest;
+import com.template.iconpack.ui.update.UpdateDialogCoordinator;
 
+import java.io.File;
 import java.util.List;
 
 public class MainActivity extends AppCompatActivity
@@ -54,6 +60,8 @@ public class MainActivity extends AppCompatActivity
     private DrawerLayout drawer;
     private NavigationView navView;
     private PreferencesHelper prefs;
+    private UpdateManager updateManager;
+    private UpdateDialogCoordinator updateDialogCoordinator;
 
     // Home toolbar (now a LinearLayout, not Toolbar)
     private ViewGroup homeToolbar;
@@ -79,6 +87,11 @@ public class MainActivity extends AppCompatActivity
             AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
         }
         super.onCreate(savedInstanceState);
+        updateManager = UpdateManager.get(this);
+        updateDialogCoordinator = new UpdateDialogCoordinator();
+        updateDialogCoordinator.attach(this);
+        updateDialogCoordinator.setChangelogVisible(true);
+        updateManager.addListener(updateDialogCoordinator);
 
         configureSystemBars();
 
@@ -109,6 +122,39 @@ public class MainActivity extends AppCompatActivity
         showFragment(NAV_HOME);
         navView.setCheckedItem(R.id.nav_home);
         drawer.post(this::maybeShowChangelogDialog);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (updateManager == null) return;
+        boolean suppressed = updateManager.consumeAutoCheckSuppression();
+        if (suppressed) updateDialogCoordinator.skipNextReadyDialog();
+        updateManager.reconcilePendingInstall();
+        if (updateManager.shouldResumePermissionInstall()) {
+            File apk = updateManager.getReadyFile();
+            UpdateManifest manifest = updateManager.getCurrentManifest();
+            if (apk != null && manifest != null) {
+                try {
+                    boolean resumed = new InstallCoordinator(this, updateManager)
+                            .resumeAfterPermission(apk, manifest);
+                    if (!resumed) updateManager.restoreReadyAfterPermissionDenied();
+                } catch (UpdateException error) {
+                    Toast.makeText(this, error.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            }
+            return;
+        }
+        if (!suppressed) updateManager.check(false);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (updateManager != null && updateDialogCoordinator != null) {
+            updateManager.removeListener(updateDialogCoordinator);
+            updateDialogCoordinator.detach(this);
+        }
+        super.onDestroy();
     }
 
     private void configureSystemBars() {
@@ -397,18 +443,25 @@ public class MainActivity extends AppCompatActivity
         String currentVersionName = getCurrentVersionName();
         if (currentVersionCode <= 0 ||
                 prefs.getLastSeenChangelogVersionCode() >= currentVersionCode) {
+            updateDialogCoordinator.setChangelogVisible(false);
             return;
         }
 
         List<ChangelogEntry> entries = IconPackLoader.loadChangelog(this);
-        if (entries.isEmpty()) return;
+        if (entries.isEmpty()) {
+            updateDialogCoordinator.setChangelogVisible(false);
+            return;
+        }
 
         ChangelogEntry current = findCurrentChangelogEntry(
                 entries,
                 currentVersionCode,
                 currentVersionName
         );
-        if (current == null) return;
+        if (current == null) {
+            updateDialogCoordinator.setChangelogVisible(false);
+            return;
+        }
 
         String title = TextUtils.isEmpty(current.title)
                 ? getString(R.string.changelog_dialog_title)
@@ -416,6 +469,7 @@ public class MainActivity extends AppCompatActivity
         String message = buildChangelogMessage(current);
         if (TextUtils.isEmpty(message)) {
             markChangelogSeen(currentVersionCode);
+            updateDialogCoordinator.setChangelogVisible(false);
             return;
         }
 
@@ -430,7 +484,10 @@ public class MainActivity extends AppCompatActivity
                 .setPositiveButton(R.string.changelog_dialog_ok, (clickedDialog, which) -> {
                     markChangelogSeen(currentVersionCode);
                 })
-                .setOnDismissListener(dismissedDialog -> markChangelogSeen(currentVersionCode))
+                .setOnDismissListener(dismissedDialog -> {
+                    markChangelogSeen(currentVersionCode);
+                    updateDialogCoordinator.setChangelogVisible(false);
+                })
                 .show();
         limitChangelogDialogMessage(dialog);
     }

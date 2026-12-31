@@ -113,6 +113,19 @@
                     android:padding="20dp"/>
             </com.google.android.material.card.MaterialCardView>
 
+            <TextView android:id="@+id/btn_about_check_update"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginBottom="12dp"
+                android:gravity="center"
+                android:text="@string/about_check_update"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary"
+                android:background="@drawable/bg_global_surface_button"
+                android:clickable="true"
+                android:focusable="true"/>
+
             <TextView android:id="@+id/btn_about_share"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"

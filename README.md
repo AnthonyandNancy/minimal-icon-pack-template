@@ -283,3 +283,10 @@ androidx.constraintlayout            (未使用，预留)
 ## 许可
 
 MIT License — 可自由用于商业和非商业项目。
+
+## 在线更新
+
+- 模板包含 `assets/iconpack-update-runtime.json` 能力标记；公开更新源 `assets/iconpack-update.json` 由桌面端在构建时注入，不提交真实项目配置。
+- 应用使用运行时包名读取和安装更新，不依赖编译时 `BuildConfig.APPLICATION_ID`。
+- Android 8.0 以上首次安装更新时，用户需要在系统设置中允许当前应用安装未知应用。
+- 本地调试可在不提交的分支或临时构建中放置测试源配置；不要把真实发布凭据写入模板，模板更新流程不需要 Token。

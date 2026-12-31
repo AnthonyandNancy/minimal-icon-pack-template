@@ -17,13 +17,18 @@ import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 
 import com.template.iconpack.R;
+import com.template.iconpack.update.UpdateConfig;
+import com.template.iconpack.update.UpdateManager;
+import com.template.iconpack.update.UpdateState;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 
-public class AboutFragment extends Fragment {
+public class AboutFragment extends Fragment implements UpdateManager.Listener {
+    private TextView checkUpdateButton;
+    private UpdateManager updateManager;
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
@@ -43,8 +48,38 @@ public class AboutFragment extends Fragment {
         view.findViewById(R.id.btn_about_share).setOnClickListener(v -> {
             shareInstalledApk();
         });
+        checkUpdateButton = view.findViewById(R.id.btn_about_check_update);
+        updateManager = UpdateManager.get(requireContext());
+        checkUpdateButton.setVisibility(
+                UpdateConfig.load(requireContext()).hasSources()
+                        ? View.VISIBLE : View.GONE
+        );
+        checkUpdateButton.setOnClickListener(v -> updateManager.check(true));
 
         return view;
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        if (updateManager != null) updateManager.addListener(this);
+    }
+
+    @Override
+    public void onStop() {
+        if (updateManager != null) updateManager.removeListener(this);
+        super.onStop();
+    }
+
+    @Override
+    public void onUpdateState(UpdateState state, String message) {
+        if (checkUpdateButton == null) return;
+        checkUpdateButton.setEnabled(state != UpdateState.CHECKING);
+        checkUpdateButton.setText(
+                state == UpdateState.CHECKING
+                        ? "正在检查..."
+                        : getString(R.string.about_check_update)
+        );
     }
 
     private void shareInstalledApk() {
